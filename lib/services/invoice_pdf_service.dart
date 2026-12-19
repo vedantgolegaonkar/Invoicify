@@ -810,7 +810,7 @@ class InvoicePdfService {
           sgstRates.add(product.sgst);
         }
         if (product.igst > 0) {
-          totalIgst += (product.igst * item.quantity);
+          totalIgst += (item.subtotal * product.igst) / 100;
           igstRates.add(product.igst);
         }
       } else {
@@ -1027,7 +1027,7 @@ class InvoicePdfService {
                     if (totalIgst > 0) ...[
                       _summaryLine(
                         igstRates.isNotEmpty
-                            ? 'IGST (${igstRates.map((r) => '₹${r % 1 == 0 ? r.toInt() : r.toStringAsFixed(2)}').join(', ')})'
+                            ? 'IGST (${igstRates.map((r) => r % 1 == 0 ? r.toInt().toString() : (r * 10 % 1 == 0 ? r.toStringAsFixed(1) : r.toStringAsFixed(2))).join(', ')}%)'
                             : 'IGST',
                         '₹ ${totalIgst.toStringAsFixed(2)}',
                         ttf,
@@ -1537,7 +1537,7 @@ class InvoicePdfService {
           sgstRates.add(product.sgst);
         }
         if (product.igst > 0) {
-          totalIgst += (product.igst * item.quantity);
+          totalIgst += (item.subtotal * product.igst) / 100;
           igstRates.add(product.igst);
         }
       } else {
@@ -1827,7 +1827,7 @@ class InvoicePdfService {
                       padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2.5),
                       child: pw.Text(
                         igstRates.isNotEmpty
-                            ? 'IGST (${igstRates.map((r) => '₹${r % 1 == 0 ? r.toInt() : r.toStringAsFixed(2)}').join(', ')})'
+                            ? 'IGST (${igstRates.map((r) => r % 1 == 0 ? r.toInt().toString() : (r * 10 % 1 == 0 ? r.toStringAsFixed(1) : r.toStringAsFixed(2))).join(', ')}%)'
                             : 'IGST',
                         style: pw.TextStyle(font: ttfBold, fontSize: 6),
                       ),

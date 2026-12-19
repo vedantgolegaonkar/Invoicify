@@ -87,7 +87,7 @@ class InvoiceDetailsScreen extends ConsumerWidget {
                 sgstRates.add(product.sgst);
               }
               if (product.igst > 0) {
-                totalIgst += (product.igst * item.quantity);
+                totalIgst += (item.subtotal * product.igst) / 100;
                 igstRates.add(product.igst);
               }
             } else {
@@ -394,7 +394,7 @@ class InvoiceDetailsScreen extends ConsumerWidget {
                               if (totalIgst > 0) ...[
                                 _buildSummaryRow(
                                   igstRates.isNotEmpty
-                                      ? 'IGST (${igstRates.map((r) => '₹${r % 1 == 0 ? r.toInt() : r.toStringAsFixed(2)}').join(', ')})'
+                                      ? 'IGST (${igstRates.map((r) => r % 1 == 0 ? r.toInt().toString() : (r * 10 % 1 == 0 ? r.toStringAsFixed(1) : r.toStringAsFixed(2))).join(', ')}%)'
                                       : 'IGST',
                                   totalIgst,
                                 ),

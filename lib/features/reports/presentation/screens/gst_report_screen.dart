@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../invoices/providers/invoice_providers.dart';
 import '../../../customers/providers/customer_providers.dart';
 import '../../../customers/domain/customer_model.dart';
+import '../../../products/providers/product_providers.dart';
 
 class GstReportScreen extends ConsumerStatefulWidget {
   const GstReportScreen({super.key});
@@ -63,6 +64,7 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
   Widget build(BuildContext context) {
     final invoicesAsync = ref.watch(invoicesStreamProvider);
     final customersAsync = ref.watch(customersStreamProvider);
+    final productsAsync = ref.watch(productsStreamProvider);
 
     DateTime currentStartDate;
     DateTime currentEndDate;
@@ -100,6 +102,7 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
         error: (err, st) => Center(child: Text('Error loading invoices: $err')),
         data: (invoices) {
           final customers = customersAsync.value ?? [];
+          final products = productsAsync.value ?? [];
 
           // Filter invoices in selected date range
           final filteredInvoices = invoices.where((inv) {
@@ -111,6 +114,9 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
           // Global GST calculations
           double totalTaxableValue = 0.0;
           double totalGstAmount = 0.0;
+          double totalCgst = 0.0;
+          double totalSgst = 0.0;
+          double totalIgst = 0.0;
 
           // Breakdown by GST rate (e.g. 5%, 12%, 18%, 28%)
           final Map<int, double> rateTaxableValue = {};
@@ -123,6 +129,24 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
             for (var item in inv.items) {
               final subtotal = item.subtotal;
               final gstAmt = item.gstAmount;
+
+              // Breakdown into CGST, SGST, IGST using product catalog rates
+              final product = products.where((p) => p.id == item.productId).firstOrNull;
+              if (product != null) {
+                if (product.cgst > 0) {
+                  totalCgst += (subtotal * product.cgst) / 100;
+                }
+                if (product.sgst > 0) {
+                  totalSgst += (subtotal * product.sgst) / 100;
+                }
+                if (product.igst > 0) {
+                  totalIgst += (subtotal * product.igst) / 100;
+                }
+              } else {
+                final half = gstAmt / 2;
+                totalCgst += half;
+                totalSgst += half;
+              }
               
               // Calculate item GST percentage
               final double calculatedRate = subtotal == 0 ? 0.0 : (gstAmt / subtotal) * 100;
@@ -132,9 +156,6 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
               rateGstAmount[rateKey] = (rateGstAmount[rateKey] ?? 0.0) + gstAmt;
             }
           }
-
-          final totalCgst = totalGstAmount / 2;
-          final totalSgst = totalGstAmount / 2;
 
           // Unique sorted rates for summary display
           final sortedRates = rateTaxableValue.keys.toList()..sort();
@@ -275,6 +296,30 @@ class _GstReportScreenState extends ConsumerState<GstReportScreen> {
                                   ),
                                 ),
                                 Container(width: 1, height: 24, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
+                                if (totalIgst > 0) ...[
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'IGST',
+                                          style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            '₹${totalIgst.toStringAsFixed(2)}',
+                                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(width: 1, height: 24, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
+                                ],
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,

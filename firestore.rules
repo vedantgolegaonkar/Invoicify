@@ -8,7 +8,10 @@ service cloud.firestore {
 
     function isSoftDeleteUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['isDeleted', 'deletedAt', 'updatedAt']);
+        .hasOnly(['isDeleted', 'deletedAt', 'updatedAt'])
+        && request.resource.data.isDeleted is bool
+        && isOptionalTimestamp(request.resource.data, 'deletedAt')
+        && isTimestampField(request.resource.data.updatedAt);
     }
 
     function isString(val, minLen, maxLen) {
@@ -40,7 +43,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // DOMAIN VALIDATORS
+    // DOMAIN VALIDATORS (Full document schemas for Create & Full Update)
     // =========================================================================
 
     // 1. User Profile Document: users/{userId}
@@ -206,13 +209,13 @@ service cloud.firestore {
         && isOptionalString(data, 'msmeNumber', 0, 50)
         && isOptionalString(data, 'arnNumber', 0, 50)
         && isOptionalString(data, 'jurisdictionCity', 0, 100)
-        && isOptionalString(data, 'logoUrl', 0, 2000)
-        && isOptionalString(data, 'signatureUrl', 0, 2000)
+        && isOptionalString(data, 'logoUrl', 0, 500000)
+        && isOptionalString(data, 'signatureUrl', 0, 500000)
         && isOptionalString(data, 'bankName', 0, 100)
         && isOptionalString(data, 'bankAccount', 0, 50)
         && isOptionalString(data, 'bankIfsc', 0, 30)
         && isOptionalString(data, 'upiId', 0, 100)
-        && isOptionalString(data, 'paymentQrUrl', 0, 2000)
+        && isOptionalString(data, 'paymentQrUrl', 0, 500000)
         && isOptionalString(data, 'termsAndConditions', 0, 5000);
     }
 
@@ -253,12 +256,13 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if isValidUser(request.resource.data)
                     && (!('id' in request.resource.data) || request.resource.data.id == userId);
-      allow update: if (isValidUser(request.resource.data)
-                        && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                        && request.resource.data.createdAt == resource.data.createdAt)
-                    || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mobileNumber', 'pinHash', 'updatedAt'])
-                        && isIndianMobileNumber(request.resource.data.mobileNumber)
-                        && isString(request.resource.data.pinHash, 1, 128));
+      allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                    && (
+                      isValidUser(request.resource.data)
+                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mobileNumber', 'pinHash', 'updatedAt'])
+                          && isIndianMobileNumber(request.resource.data.mobileNumber)
+                          && isString(request.resource.data.pinHash, 1, 128))
+                    );
       allow delete: if true; // Allowed for account deletion flow
 
       // 1. Customers subcollection
@@ -266,13 +270,14 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidCustomer(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == customerId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentOutstanding', 'updatedAt'])
-                          && isNumber(request.resource.data.currentOutstanding)
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidCustomer(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentOutstanding', 'updatedAt'])
+                            && isNumber(request.resource.data.currentOutstanding)
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidCustomer(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -281,13 +286,14 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidProduct(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == productId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
-                          && isPositiveOrZeroNumber(request.resource.data.currentStock)
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidProduct(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
+                            && isPositiveOrZeroNumber(request.resource.data.currentStock)
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidProduct(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -296,13 +302,14 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidOrder(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == orderId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-                          && isString(request.resource.data.status, 1, 50)
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidOrder(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                            && isString(request.resource.data.status, 1, 50)
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidOrder(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -311,13 +318,14 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidInvoice(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == invoiceId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-                          && isString(request.resource.data.status, 1, 50)
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidInvoice(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                            && isString(request.resource.data.status, 1, 50)
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidInvoice(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -326,10 +334,11 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidPayment(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == paymentId);
-        allow update: if isSoftDeleteUpdate()
-                      || (isValidPayment(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || isValidPayment(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -338,10 +347,11 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidInventoryTransaction(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == txId);
-        allow update: if isSoftDeleteUpdate()
-                      || (isValidInventoryTransaction(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || isValidInventoryTransaction(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -350,16 +360,17 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidSettings(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == settingId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceNextNumber', 'updatedAt'])
-                          && request.resource.data.invoiceNextNumber is int && request.resource.data.invoiceNextNumber >= 0
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['digitalSignature', 'updatedAt'])
-                          && isOptionalString(request.resource.data, 'digitalSignature', 0, 50000)
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidSettings(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceNextNumber', 'updatedAt'])
+                            && request.resource.data.invoiceNextNumber is int && request.resource.data.invoiceNextNumber >= 0
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['digitalSignature', 'updatedAt'])
+                            && isOptionalString(request.resource.data, 'digitalSignature', 0, 50000)
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidSettings(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -368,20 +379,21 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidBusiness(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == businessId);
-        allow update: if isSoftDeleteUpdate()
-                      || (isValidBusiness(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt)
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                            'businessName', 'gstNumber', 'fssaiNumber', 'phone', 'email', 'panNumber',
-                            'msmeNumber', 'arnNumber', 'jurisdictionCity', 'address', 'bankName',
-                            'bankAccount', 'bankIfsc', 'upiId', 'paymentQrUrl', 'termsAndConditions',
-                            'logoUrl', 'updatedAt'
-                          ])
-                          && isString(request.resource.data.businessName, 1, 200)
-                          && isString(request.resource.data.address, 1, 500)
-                          && isString(request.resource.data.phone, 1, 30)
-                          && isTimestampField(request.resource.data.updatedAt));
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || isValidBusiness(request.resource.data)
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                              'businessName', 'gstNumber', 'fssaiNumber', 'phone', 'email', 'panNumber',
+                              'msmeNumber', 'arnNumber', 'jurisdictionCity', 'address', 'bankName',
+                              'bankAccount', 'bankIfsc', 'upiId', 'paymentQrUrl', 'termsAndConditions',
+                              'logoUrl', 'updatedAt'
+                            ])
+                            && isString(request.resource.data.businessName, 1, 200)
+                            && isString(request.resource.data.address, 1, 500)
+                            && isString(request.resource.data.phone, 1, 30)
+                            && isTimestampField(request.resource.data.updatedAt))
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -390,13 +402,14 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidNotification(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == notificationId);
-        allow update: if isSoftDeleteUpdate()
-                      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'updatedAt'])
-                          && request.resource.data.isRead is bool
-                          && isTimestampField(request.resource.data.updatedAt))
-                      || (isValidNotification(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'updatedAt'])
+                            && request.resource.data.isRead is bool
+                            && isTimestampField(request.resource.data.updatedAt))
+                        || isValidNotification(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
 
@@ -405,10 +418,11 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isValidAuditLog(request.resource.data)
                       && (!('id' in request.resource.data) || request.resource.data.id == logId);
-        allow update: if isSoftDeleteUpdate()
-                      || (isValidAuditLog(request.resource.data)
-                          && (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
-                          && request.resource.data.createdAt == resource.data.createdAt);
+        allow update: if (!('id' in request.resource.data) || !('id' in resource.data) || request.resource.data.id == resource.data.id)
+                      && (
+                        isSoftDeleteUpdate()
+                        || isValidAuditLog(request.resource.data)
+                      );
         allow delete: if true; // Allowed for batch account deletion
       }
     }

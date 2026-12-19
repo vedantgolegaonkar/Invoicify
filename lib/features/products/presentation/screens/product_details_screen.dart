@@ -64,7 +64,12 @@ class ProductDetailsScreen extends ConsumerWidget {
                           _buildDivider(),
                           _buildDetailRow('SGST', '${product.sgst}%', theme, icon: Icons.receipt_long_outlined),
                           _buildDivider(),
-                          _buildDetailRow('IGST', '₹ ${product.igst.toStringAsFixed(2)}', theme, icon: Icons.monetization_on_outlined),
+                          _buildDetailRow(
+                            'IGST',
+                            product.igst > 0 ? '${product.igst}%' : 'N/A',
+                            theme,
+                            icon: Icons.receipt_long_outlined,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 32),

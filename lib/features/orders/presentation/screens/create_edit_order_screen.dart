@@ -450,7 +450,7 @@ class _CreateEditOrderScreenState extends ConsumerState<CreateEditOrderScreen> {
       final qty = 1.0;
       final price = _selectedCustomer!.productPrices?[product.id] ?? 0.0;
       final subtotal = price * qty;
-      final gstAmount = (subtotal * (product.cgst + product.sgst) / 100) + (product.igst * qty);
+      final gstAmount = subtotal * (product.cgst + product.sgst + product.igst) / 100;
       
       setState(() {
         _items.add(

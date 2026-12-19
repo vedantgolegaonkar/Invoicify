@@ -22,7 +22,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
   final _hsnCodeController = TextEditingController();
   final _cgstController = TextEditingController(text: '2.5');
   final _sgstController = TextEditingController(text: '2.5');
-  final _igstController = TextEditingController(text: '1.46');
+  final _igstController = TextEditingController();
   final _currentStockController = TextEditingController();
   final _minimumStockController = TextEditingController();
   
@@ -44,7 +44,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
           _hsnCodeController.text = product.hsnCode ?? '';
           _cgstController.text = product.cgst.toString();
           _sgstController.text = product.sgst.toString();
-          _igstController.text = product.igst.toString();
+          _igstController.text = product.igst > 0 ? product.igst.toString() : '';
           _currentStockController.text = product.currentStock.toString();
           _minimumStockController.text = product.minimumStock.toString();
           _isActive = product.isActive;
@@ -100,6 +100,12 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
       
       final now = DateTime.now();
       final id = widget.productId ?? const Uuid().v4();
+      DateTime createdAt = now;
+      if (widget.productId != null) {
+        final products = ref.read(productsStreamProvider).value;
+        final existing = products?.where((p) => p.id == widget.productId).firstOrNull;
+        createdAt = existing?.createdAt ?? now;
+      }
       
       final product = ProductModel(
         id: id,
@@ -111,7 +117,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
         currentStock: double.tryParse(_currentStockController.text.trim()) ?? 0.0,
         minimumStock: double.tryParse(_minimumStockController.text.trim()) ?? 0.0,
         isActive: _isActive,
-        createdAt: now,
+        createdAt: createdAt,
         updatedAt: now,
       );
 
@@ -317,8 +323,8 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                     ],
                   ),
                   CustomTextField(
-                    label: 'IGST (INR)',
-                    hint: '1.46',
+                    label: 'IGST (%)',
+                    hint: 'e.g. 5 (optional)',
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
@@ -327,7 +333,7 @@ class _AddEditProductScreenState extends ConsumerState<AddEditProductScreen> {
                     validator: (val) {
                       if (val != null && val.trim().isNotEmpty) {
                         final n = double.tryParse(val.trim());
-                        if (n == null || n < 0) return 'Must be ≥ 0';
+                        if (n == null || n < 0 || n > 100) return 'Enter 0 to 100%';
                       }
                       return null;
                     },

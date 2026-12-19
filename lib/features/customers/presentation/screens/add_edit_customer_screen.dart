@@ -161,13 +161,15 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
       final now = DateTime.now();
       final id = widget.customerId ?? const Uuid().v4();
 
-      // Preserve existing outstanding, productPrices, and notes if editing
+      // Preserve existing createdAt, outstanding, productPrices, and notes if editing
+      DateTime createdAt = now;
       double outstanding = 0.0;
       Map<String, double>? productPrices;
       String? existingNotes;
       if (widget.customerId != null) {
         final customers = ref.read(customersStreamProvider).value;
         final existing = customers?.where((c) => c.id == widget.customerId).firstOrNull;
+        createdAt = existing?.createdAt ?? now;
         outstanding = existing?.currentOutstanding ?? 0.0;
         productPrices = existing?.productPrices;
         existingNotes = existing?.notes;
@@ -193,7 +195,7 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
         gstNumber: _gstController.text.trim().isEmpty ? null : _gstController.text.trim().toUpperCase(),
         stateName: _stateNameController.text.trim().isEmpty ? null : _stateNameController.text.trim(),
         stateCode: _stateCodeController.text.trim().isEmpty ? null : _stateCodeController.text.trim(),
-        createdAt: now,
+        createdAt: createdAt,
         updatedAt: now,
       );
 

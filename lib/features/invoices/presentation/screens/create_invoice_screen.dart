@@ -446,7 +446,7 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
     } else {
       final qty = 1.0;
       final subtotal = price * qty;
-      final gstAmount = (subtotal * (product.cgst + product.sgst) / 100) + (product.igst * qty);
+      final gstAmount = subtotal * (product.cgst + product.sgst + product.igst) / 100;
 
       setState(() {
         _items.add(
